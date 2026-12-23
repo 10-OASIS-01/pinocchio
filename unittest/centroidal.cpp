@@ -340,13 +340,14 @@ BOOST_AUTO_TEST_CASE(test_centroidal_mapping_time_derivative)
   model.lowerPositionLimit.head<3>().fill(-1.);
   model.upperPositionLimit.head<3>().fill(1.);
   Eigen::VectorXd q = randomConfiguration(model);
-  Eigen::VectorXd v = Eigen::VectorXd::Zero(model.nv);
+  Eigen::VectorXd v = Eigen::VectorXd::Random(model.nv);
 
   computeCentroidalMapTimeVariation(model, data, q, v);
   dccrba(model, data_ref, q, v);
 
   BOOST_CHECK(data.J.isApprox(data_ref.J));
   BOOST_CHECK(data.dJ.isApprox(data_ref.dJ));
+  BOOST_CHECK(data.vcom[0].isApprox(data_ref.vcom[0]));
   BOOST_CHECK(data.Ag.isApprox(data_ref.Ag));
   BOOST_CHECK(data.dAg.isApprox(data_ref.dAg));
 
@@ -354,6 +355,36 @@ BOOST_AUTO_TEST_CASE(test_centroidal_mapping_time_derivative)
 
   BOOST_CHECK(data.J.isApprox(data_ref.J));
   BOOST_CHECK(data.dJ.isApprox(data_ref.dJ));
+}
+
+// Non-regression test for stale data.vcom[0] when reusing Data in
+// computeCentroidalMapTimeVariation (see #3026).
+BOOST_AUTO_TEST_CASE(test_non_regression_centroidal_map_time_variation_stale_vcom)
+{
+  pinocchio::Model model;
+  pinocchio::buildModels::humanoidRandom(model);
+  pinocchio::Data data_fresh(model), data_reused(model), data_ref(model);
+
+  model.lowerPositionLimit.head<3>().fill(-1.);
+  model.upperPositionLimit.head<3>().fill(1.);
+
+  const Eigen::VectorXd q_prev = randomConfiguration(model);
+  const Eigen::VectorXd v_prev = Eigen::VectorXd::Random(model.nv);
+  const Eigen::VectorXd q = randomConfiguration(model);
+  const Eigen::VectorXd v = Eigen::VectorXd::Random(model.nv);
+
+  // Populate data_reused with a different prior state so data.vcom[0] is stale.
+  dccrba(model, data_reused, q_prev, v_prev);
+
+  computeCentroidalMapTimeVariation(model, data_fresh, q, v);
+  computeCentroidalMapTimeVariation(model, data_reused, q, v);
+  dccrba(model, data_ref, q, v);
+
+  BOOST_CHECK(data_fresh.vcom[0].isApprox(data_ref.vcom[0]));
+  BOOST_CHECK(data_fresh.dAg.isApprox(data_ref.dAg));
+  BOOST_CHECK(data_reused.vcom[0].isApprox(data_ref.vcom[0]));
+  BOOST_CHECK(data_reused.dAg.isApprox(data_ref.dAg));
+  BOOST_CHECK((data_reused.dAg * v).isApprox(data_ref.dAg * v));
 }
 
 BOOST_AUTO_TEST_CASE(test_computeCentroidalMomentum_computeCentroidalMomentumTimeVariation)

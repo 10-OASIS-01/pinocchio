@@ -403,6 +403,10 @@ namespace pinocchio
       for (Eigen::Index i = 0; i < model.nv; ++i)
         Ag_ang.col(i) += Ag_lin.col(i).cross(data.com[0]);
 
+      // Compute center-of-mass velocity before shifting dAg to the center of mass
+      data.vcom[0].noalias() = Ag_lin * v;
+      data.vcom[0] /= data.oYcrb[0].mass();
+
       // Express the centroidal time derivative map around the center of mass
       const Block3x dAg_lin = data.dAg.template middleRows<3>(Force::LINEAR);
       Block3x dAg_ang = data.dAg.template middleRows<3>(Force::ANGULAR);
